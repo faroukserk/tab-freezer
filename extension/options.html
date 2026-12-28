@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Freezer — Settings</title>
+  <link rel="icon" href="img/icon32.png">
+  <link rel="stylesheet" href="options.css">
+  <script src="shared.js" defer></script>
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <h1>Tab Freezer</h1>
+      <p class="subtitle">Freeze inactive tabs to free memory and reload them when you return.</p>
+      <p class="author-line">By <strong>Farouk Serkini</strong> · <a href="https://ko-fi.com/faroukserkini" target="_blank" rel="noopener noreferrer">Support on Ko-Fi</a></p>
+    </header>
+
+    <section class="card" aria-labelledby="general-title">
+      <h2 id="general-title">General</h2>
+
+      <label class="row" for="enabled">
+        <span class="text">
+          <span class="label">Auto-suspend enabled</span>
+          <span class="help">Automatically suspend tabs after they have been inactive.</span>
+        </span>
+        <input id="enabled" type="checkbox">
+      </label>
+
+      <label class="row" for="timeout-minutes">
+        <span class="text">
+          <span class="label">Suspend tabs after</span>
+          <span class="help">Minutes of inactivity before a tab is suspended.</span>
+        </span>
+        <span class="field">
+          <input id="timeout-minutes" type="number" min="1" max="1440" step="1" inputmode="numeric">
+          <span class="unit">min</span>
+        </span>
+      </label>
+
+      <div class="row column">
+        <label class="label" for="whitelist">Never suspend these sites</label>
+        <span class="help">One pattern per line. <code>*</code> matches any characters, for example <code>*mail.google.com*</code>.</span>
+        <textarea id="whitelist" rows="5" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+
+      <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="sites-title">
+      <h2 id="sites-title">Custom site timers</h2>
+      <p class="help">Each site below uses its own idle timer instead of the default timer. A site listed under “Never suspend these sites” stays protected — that protection overrides its custom timer.</p>
+
+      <div id="site-rules-list" class="site-rules"></div>
+
+      <div class="site-add-row">
+        <input id="site-rule-domain" type="text" placeholder="youtube.com" aria-label="Site or URL" spellcheck="false" autocomplete="off">
+        <span class="field">
+          <input id="site-rule-minutes" type="number" min="1" max="1440" step="1" inputmode="numeric" value="10">
+          <span class="unit">min</span>
+        </span>
+        <button id="site-rule-add" class="secondary" type="button">Add timer</button>
+      </div>
+      <p class="help">Enter a domain or URL. Subdomains are included (for example, <code>music.youtube.com</code> is covered by <code>youtube.com</code>).</p>
+    </section>
+
+    <details class="card advanced">
+      <summary>Advanced</summary>
+      <div class="advanced-body">
+        <h3>Auto-close</h3>
+        <label class="row" for="auto-close-enabled">
+          <span class="text">
+            <span class="label">Close suspended tabs automatically</span>
+            <span class="help">Only tabs that are already suspended can be closed. The active tab is never closed.</span>
+          </span>
+          <input id="auto-close-enabled" type="checkbox">
+        </label>
+        <label class="row" for="auto-close-minutes">
+          <span class="text">
+            <span class="label">Close a suspended tab after</span>
+            <span class="help">Minutes of inactivity before it becomes eligible to close.</span>
+          </span>
+          <span class="field">
+            <input id="auto-close-minutes" type="number" min="1" max="10080" step="1" inputmode="numeric">
+            <span class="unit">min</span>
+          </span>
+        </label>
+        <label class="row" for="max-tabs">
+          <span class="text">
+            <span class="label">Keep at most</span>
+            <span class="help">Open tabs (including suspended ones). Oldest suspended tabs are closed first.</span>
+          </span>
+          <span class="field">
+            <input id="max-tabs" type="number" min="1" max="500" step="1" inputmode="numeric">
+            <span class="unit">tabs</span>
+          </span>
+        </label>
+
+        <h3>Protection</h3>
+        <label class="row" for="ignore-grouped">
+          <span class="text">
+            <span class="label">Auto-skip tab groups</span>
+            <span class="help">Skip grouped tabs during automatic idle suspension. Manual tab, group, or selected-tab actions still work. Active, pinned, audible, whitelisted, ignored, and unsaved-form tabs stay protected.</span>
+          </span>
+          <input id="ignore-grouped" type="checkbox">
+        </label>
+
+        <h3>Pause auto-suspend</h3>
+        <div class="row">
+          <span id="pause-status" class="text help">Not paused.</span>
+          <span class="actions">
+            <button id="pause-btn" class="secondary" type="button">Pause for 1 hour</button>
+            <button id="resume-btn" class="secondary" type="button" hidden>Resume now</button>
+          </span>
+        </div>
+
+        <h3>Maintenance</h3>
+        <div class="row">
+          <span class="text help">Keyboard shortcuts open Chrome's shortcut editor. Reset restores defaults and clears the pause state and ignored tabs.</span>
+          <span class="actions">
+            <button id="shortcuts-btn" class="secondary" type="button">Keyboard shortcuts</button>
+            <button id="reset-btn" class="danger" type="button">Reset to defaults</button>
+          </span>
+        </div>
+      </div>
+    </details>
+
+    <footer class="footnote">
+      Tab Freezer 2.7.0 · By Farouk Serkini · <a href="https://ko-fi.com/faroukserkini" target="_blank" rel="noopener noreferrer">ko-fi.com/faroukserkini</a> · No telemetry
+    </footer>
+  </main>
+</body>
+</html>

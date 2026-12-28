@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Freezer</title>
+  <link rel="icon" href="img/icon32.png">
+  <link rel="stylesheet" href="popup.css">
+  <script src="shared.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <img src="img/icon32.png" alt="" width="20" height="20">
+        <span>Tab Freezer</span>
+      </div>
+      <div class="auto-control">
+        <span id="auto-label">Auto-suspend</span>
+        <button id="auto-enabled" class="switch-btn" type="button" role="switch" aria-checked="true" aria-labelledby="auto-label"></button>
+      </div>
+    </header>
+
+    <div class="status-block">
+      <div class="status-line">
+        <span id="status-dot" class="dot" aria-hidden="true"></span>
+        <span id="status" role="status">Loading…</span>
+        <button id="resume-auto" class="link small-link" type="button" hidden>Resume</button>
+      </div>
+      <p id="detail" class="detail"></p>
+    </div>
+
+    <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+    <section class="section" aria-labelledby="suspend-heading">
+      <div class="section-head">
+        <h2 id="suspend-heading">Suspend now</h2>
+        <span class="section-hint">Free memory immediately</span>
+      </div>
+
+      <button id="suspend-now" class="action-card primary" type="button">
+        <span class="action-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.34 7l17.32 10M20.66 7L3.34 17M9 4l3 2 3-2M9 20l3-2 3 2M4 10l3-1 1-3M20 14l-3 1-1 3M20 10l-3-1-1-3M4 14l3 1 1 3"/></svg>
+        </span>
+        <span class="action-text">
+          <span class="btn-label">Suspend all inactive tabs</span>
+          <span class="btn-sub">All windows · shortcut Alt+S</span>
+        </span>
+      </button>
+
+      <div class="target-grid">
+        <button id="tab-suspend" class="action-card" type="button">
+          <span class="action-text">
+            <span class="btn-label">Suspend this tab</span>
+            <span class="btn-sub">Switches to another tab first</span>
+          </span>
+        </button>
+
+        <button id="site-suspend" class="action-card" type="button">
+          <span class="action-text">
+            <span class="btn-label">Suspend this site</span>
+            <span class="btn-sub">Tabs on this site</span>
+          </span>
+        </button>
+
+        <button id="group-suspend" class="action-card" type="button" hidden>
+          <span class="action-text">
+            <span class="btn-label">Suspend this group</span>
+            <span class="btn-sub">Tabs in this group</span>
+          </span>
+        </button>
+
+        <button id="other-sites-suspend" class="action-card" type="button">
+          <span class="action-text">
+            <span class="btn-label">Suspend other sites</span>
+            <span class="btn-sub">Keeps this site open</span>
+          </span>
+        </button>
+      </div>
+
+      <p class="protect-note">Protected tabs are skipped: pinned, playing audio, Never-suspend, and unsaved form input.</p>
+    </section>
+
+    <section id="site-rules-section" class="section site-card" aria-labelledby="site-rules-heading">
+      <div class="section-head">
+        <h2 id="site-rules-heading">Rules for this site</h2>
+        <span id="site-domain-badge" class="domain-badge"></span>
+      </div>
+      <p id="site-rule-summary" class="site-summary"></p>
+
+      <div id="protect-row" class="rule-row">
+        <div class="rule-copy">
+          <span class="rule-title">Never suspend this site</span>
+          <span id="protect-sub" class="rule-sub">Turn on to keep this site running</span>
+        </div>
+        <button id="site-toggle" class="switch-btn" type="button" role="switch" aria-checked="false" aria-label="Never suspend this site"></button>
+      </div>
+
+      <div id="timer-row" class="rule-row">
+        <div class="rule-copy">
+          <span class="rule-title">Custom timer for this site</span>
+          <span id="timer-sub" class="rule-sub">Override the default idle timeout</span>
+        </div>
+        <button id="site-disable" class="switch-btn" type="button" role="switch" aria-checked="false" aria-label="Custom timer for this site"></button>
+      </div>
+
+      <div id="site-timer-editor" class="timer-editor" hidden>
+        <label for="site-timer-minutes">Suspend after</label>
+        <input id="site-timer-minutes" type="number" min="1" max="1440" step="1" inputmode="numeric" value="10">
+        <span class="unit">min idle</span>
+        <button id="site-timer-save" class="save-btn" type="button">Save</button>
+      </div>
+      <p id="site-timer-hint" class="rule-footnote">Applies to this domain and its subdomains (1–1440 min).</p>
+      <p id="whitelist-override-note" class="rule-footnote warn-note" hidden>Never-suspend is on, so this timer is paused until you turn Never-suspend off.</p>
+    </section>
+
+    <details id="tabs-panel" class="tabs-panel">
+      <summary>
+        <span>Choose specific tabs</span>
+        <span id="panel-summary" class="summary-note"></span>
+      </summary>
+      <div id="panel-container"></div>
+    </details>
+
+    <div class="footer">
+      <span class="footer-links">
+        <button id="open-settings" class="link" type="button">All settings</button>
+        <a class="link" href="https://ko-fi.com/faroukserkini" target="_blank" rel="noopener noreferrer" title="Support Farouk Serkini on Ko-Fi">Ko-Fi</a>
+      </span>
+      <span class="hint" title="Made by Farouk Serkini">By Farouk Serkini</span>
+    </div>
+  </main>
+</body>
+</html>

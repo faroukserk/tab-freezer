@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Freezer",
+  "short_name": "Tab Freezer",
+  "author": "Farouk Serkini",
+  "homepage_url": "https://ko-fi.com/faroukserkini",
+  "version": "2.7.0",
+  "description": "Freeze inactive tabs to free memory, with instant tab, group, and site controls.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "img/icon16.png",
+    "32": "img/icon32.png",
+    "64": "img/icon64.png",
+    "128": "img/icon128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "img/icon16.png",
+      "32": "img/icon32.png"
+    },
+    "default_title": "Tab Freezer",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "offline_enabled": true,
+  "permissions": [
+    "tabs",
+    "storage",
+    "contextMenus",
+    "scripting",
+    "alarms",
+    "tabGroups"
+  ],
+  "host_permissions": [
+    "*://*/*"
+  ],
+  "commands": {
+    "suspend-inactive-tabs": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "Suspend all inactive tabs now"
+    },
+    "toggle-site-pause": {
+      "description": "Toggle Never-suspend protection on this site"
+    }
+  }
+}
