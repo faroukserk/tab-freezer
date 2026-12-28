@@ -286,8 +286,10 @@ function isEligibleForSuspend(tab, settings, now, manual) {
 }
 
 // Injected on demand only for tabs that already passed the static eligibility checks.
-// Flags user-edited values (different from the page's initial/default value), not pre-filled
-// defaults such as a search query in the URL. Field values never leave the page.
+// Flags user-edited values (different from the page's initial/default value), but not
+// values restored from the page URL or search-navigation boxes (e.g. YouTube's
+// `search_query` field, which is populated from ?search_query=... on load).
+// Field values never leave the page.
 function detectUnsavedFormInput() {
   const isVisible = (element) => {
     if (!(element instanceof Element)) return false;
@@ -301,6 +303,33 @@ function detectUnsavedFormInput() {
     'hidden', 'button', 'submit', 'reset', 'file', 'image', 'range', 'color',
     'search', 'checkbox', 'radio',
   ]);
+  const searchNames = new Set(['q', 'query', 'search', 'search_query', 's', 'k', 'term', 'keyword', 'keywords', 'searchterm']);
+
+  const isSearchNavigationField = (element) => {
+    const name = (element.name || '').toLowerCase();
+    const placeholder = (element.getAttribute('placeholder') || '').toLowerCase();
+    const action = (element.form?.getAttribute('action') || '').toLowerCase();
+    const className = typeof element.className === 'string' ? element.className.toLowerCase() : '';
+    const id = (element.id || '').toLowerCase();
+    if ((element.getAttribute('type') || '').toLowerCase() === 'search') return true;
+    if (element.closest('[role="search"]')) return true;
+    if (/\bsearch\b|\bresults\b/.test(action) && (name || placeholder || className.includes('search'))) return true;
+    if (searchNames.has(name) && (action || placeholder.includes('search') || className.includes('search') || id.includes('search'))) return true;
+    return false;
+  };
+
+  let urlValues = null;
+  const isUrlPrefilled = (value) => {
+    if (!value) return false;
+    if (!urlValues) {
+      try {
+        urlValues = new Set([...new URLSearchParams(location.search).values()].filter(Boolean));
+      } catch {
+        urlValues = new Set();
+      }
+    }
+    return urlValues.has(value);
+  };
 
   for (const element of document.querySelectorAll('input, textarea, select, [contenteditable]')) {
     if (element.disabled || element.readOnly) continue;
@@ -311,9 +340,13 @@ function detectUnsavedFormInput() {
       if (!isFormField) continue; // app controls such as zoom, grid size, or search boxes
       const type = (element.getAttribute('type') || 'text').toLowerCase();
       if (ignoredInputTypes.has(type)) continue;
-      if (element.value !== (element.defaultValue || '')) return true;
+      if (element.value === (element.defaultValue || '')) continue;
+      if (isUrlPrefilled(element.value) || isSearchNavigationField(element)) continue;
+      return true;
     } else if (element.tagName === 'TEXTAREA') {
-      if (element.value !== (element.defaultValue || '')) return true;
+      if (element.value === (element.defaultValue || '')) continue;
+      if (isUrlPrefilled(element.value) || isSearchNavigationField(element)) continue;
+      return true;
     } else if (element.tagName === 'SELECT') {
       if (isFormField) {
         const options = Array.from(element.options || []);

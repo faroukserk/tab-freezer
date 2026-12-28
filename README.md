@@ -4,19 +4,19 @@
 
 Freeze inactive tabs to reclaim memory and reload them instantly when you return. A minimal, offline-only Manifest V3 browser extension with per-site timers, tab-group controls, and clear one-click suspension — no telemetry, no remote code, no network requests.
 
-[Download v2.7.0](#downloads-v270) · [Changelog](CHANGELOG.md) · [Settings](#settings) · [Permissions](#permissions)
+[Download v2.7.1](#downloads-v271) · [Changelog](CHANGELOG.md) · [Settings](#settings) · [Permissions](#permissions)
 
 ---
 
-## Downloads (v2.7.0)
+## Downloads (v2.7.1)
 
-All current-version packages are also attached to the **[v2.7.0 GitHub Release](https://github.com/faroukserk/tab-freezer/releases/latest)**.
+All current-version packages are also attached to the **[v2.7.1 GitHub Release](https://github.com/faroukserk/tab-freezer/releases/latest)**.
 
 | Browser | Package | Format | How to install |
 |---|---|---|---|
-| **Chrome, Chromium, Brave, Vivaldi, Opera** | [tab-freezer-2.7.0-chromium.crx](downloads/tab-freezer-2.7.0-chromium.crx) · [ZIP](downloads/tab-freezer-2.7.0-chromium.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `chrome://extensions`, then drag the `.crx` onto the page. If your browser blocks third-party CRX files, extract the ZIP and choose **Load unpacked**. |
-| **Microsoft Edge** | [tab-freezer-2.7.0-edge.crx](downloads/tab-freezer-2.7.0-edge.crx) · [ZIP](downloads/tab-freezer-2.7.0-edge.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `edge://extensions`, then drag the `.crx` onto the page, or extract the ZIP and choose **Load unpacked**. |
-| **Firefox 142+** | [tab-freezer-2.7.0-firefox.xpi](downloads/tab-freezer-2.7.0-firefox.xpi) · [ZIP](downloads/tab-freezer-2.7.0-firefox.zip) | XPI (unsigned) / AMO-ready ZIP | Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and select `manifest.json` inside the extracted ZIP. In Firefox Developer Edition/Nightly you can install the `.xpi` with `xpinstall.signatures.required = false`. Permanent installs on standard Firefox require signing by Mozilla (upload the ZIP to AMO). |
+| **Chrome, Chromium, Brave, Vivaldi, Opera** | [tab-freezer-2.7.1-chromium.crx](downloads/tab-freezer-2.7.1-chromium.crx) · [ZIP](downloads/tab-freezer-2.7.1-chromium.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `chrome://extensions`, then drag the `.crx` onto the page. If your browser blocks third-party CRX files, extract the ZIP and choose **Load unpacked**. |
+| **Microsoft Edge** | [tab-freezer-2.7.1-edge.crx](downloads/tab-freezer-2.7.1-edge.crx) · [ZIP](downloads/tab-freezer-2.7.1-edge.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `edge://extensions`, then drag the `.crx` onto the page, or extract the ZIP and choose **Load unpacked**. |
+| **Firefox 142+** | [tab-freezer-2.7.1-firefox.xpi](downloads/tab-freezer-2.7.1-firefox.xpi) · [ZIP](downloads/tab-freezer-2.7.1-firefox.zip) | XPI (unsigned) / AMO-ready ZIP | Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and select `manifest.json` inside the extracted ZIP. In Firefox Developer Edition/Nightly you can install the `.xpi` with `xpinstall.signatures.required = false`. Permanent installs on standard Firefox require signing by Mozilla (upload the ZIP to AMO). |
 
 > **About CRX and XPI signing:** The `.crx` files are signed with a local developer key that is deliberately not published, so Chrome/Edge may show an "unverified publisher" warning. Unpacked loading from the ZIP is the most reliable local method. The Firefox `.xpi` is unsigned for the same reason. Every package contains the same source and makes **zero network requests** — the Ko-Fi link opens only when you click it.
 
@@ -26,7 +26,7 @@ All current-version packages are also attached to the **[v2.7.0 GitHub Release](
 2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` folder. Click **Reload** on the extension card after updating.
 
-Manifest V3 · version `2.7.0` · Firefox package ID `tab-freezer@faroukserkini` · `data_collection_permissions: none`.
+Manifest V3 · version `2.7.1` · Firefox package ID `tab-freezer@faroukserkini` · `data_collection_permissions: none`.
 
 ---
 
@@ -49,7 +49,7 @@ Manifest V3 · version `2.7.0` · Firefox package ID `tab-freezer@faroukserkini`
 - **Unsaved form detection:** immediately before discarding a candidate, the service worker injects a small on-demand check via `chrome.scripting.executeScript`. It flags user-edited values — named text-like inputs/textareas whose value differs from their initial/default value, form `<select>` elements whose selection differs from the default, and non-empty contenteditable elements. Pre-filled page defaults do not block suspension. Standalone unnamed app controls, checkboxes/radios, hidden/disabled/read-only/invisible fields are ignored. It returns only a boolean; field values never leave the page. Pages that cannot be scripted are treated as protected.
 - **Restoring** is handled natively by the browser when a discarded tab is selected. Scroll position is not stored by the extension.
 
-## Popup (2.7.0 layout)
+## Popup (2.7.1 layout)
 
 The 360 px popup separates **one-time actions** (buttons that suspend tabs immediately and change no settings) from **persistent rules** (switches that change settings and show their current state). Buttons use a bold action title plus a scope subtitle.
 

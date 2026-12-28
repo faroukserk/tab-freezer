@@ -1,4 +1,4 @@
-# CHANGELOG — Tab Suspender 2.0.14.0 baseline → Tab Freezer 2.7.0
+# CHANGELOG — Tab Suspender 2.0.14.0 baseline → Tab Freezer 2.7.1
 
 This file records every user-facing removal, every changed default, and every permission change made by the lean rebuild so any decision can be reversed from git history.
 
@@ -8,6 +8,23 @@ This file records every user-facing removal, every changed default, and every pe
 - **Phase 5:** commit `d31914a` (`phase 5: verify optimized extension and document results`) tightens unsaved-form detection so standalone app controls do not block suspension.
 - **Layout:** the loadable extension now lives in `extension/`; documentation remains at the repository root. Load unpacked from `.../tab suspender/extension`.
 - **Reversal:** `git revert <commit>` restores the prior state; the original unpacked source is also recoverable from the CRX at the repository root.
+
+---
+
+## Version 2.7.1 — YouTube and search-page suspension fix
+
+| Area | 2.7.0 | 2.7.1 | Reason |
+|---|---|---|---|
+| Unsaved-form guard | Flagged any visible named `input`/`textarea` whose `value !== defaultValue` | Also skips **values restored from the current URL query** and **search-navigation fields** (role=search, search endpoints/actions, search-named fields such as YouTube's `search_query`, plus `type="search"`) | YouTube search-result pages populate `<input name="search_query">` from `?search_query=...` on load while `defaultValue` stays empty, so 2.7.0 reported a false `form` skip and never suspended those tabs (manually or automatically). The same issue affected other sites' search-result pages. |
+| Draft protection | Blocked typed textarea/input/contenteditable drafts | **Unchanged** — typed notes, messages, and comment drafts still block suspension with the `form` reason | Fixes the false positive without weakening the guardrail. |
+| Version | 2.7.0 | **2.7.1** | Bugfix release; no popup/UI or permission changes. |
+
+Headless verification against **real YouTube** (`youtube-fix-test.js`, 8/8 checks passed in headless Edge 159):
+- `https://www.youtube.com/results?search_query=...` and `https://www.youtube.com/watch?v=...` form checks now return `false`.
+- Popup **Suspend this site** suspended both inactive YouTube tabs while keeping the active YouTube tab running.
+- Automatic idle suspension also suspended a YouTube search-results tab.
+- Typed `<textarea name="message">` and typed `contenteditable` comment drafts still returned `skipped: form` and were not discarded.
+- URL-prefilled non-search inputs and half-typed search-box text no longer block suspension (documented tradeoff: search boxes are navigation controls, not drafts).
 
 ---
 

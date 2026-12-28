@@ -4,7 +4,7 @@
   "short_name": "Tab Freezer",
   "author": "Farouk Serkini",
   "homepage_url": "https://ko-fi.com/faroukserkini",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "description": "Freeze inactive tabs to free memory, with instant tab, group, and site controls.",
   "minimum_chrome_version": "116",
   "icons": {
