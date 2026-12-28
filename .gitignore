@@ -1,0 +1,4 @@
+.workbuddy-ai/
+dist/
+*.pem
+*.miora
