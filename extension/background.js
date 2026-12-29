@@ -1,5 +1,8 @@
 'use strict';
 
+// Cross-browser API alias (Firefox `browser.*` vs Chromium `chrome.*`).
+var chrome = globalThis.browser || globalThis.chrome;
+
 importScripts('shared.js');
 
 const ALARM_NAME = 'tab-freezer-check';
@@ -128,6 +131,404 @@ function flashSuspendedBadge(suspendedCount) {
   refreshBadge().catch(() => {});
 }
 
+/* ---------- On-page overlay layer (injected on demand, no content scripts) ---------- */
+
+const RECEIPTS_KEY = 'tabFreezerReceipts';
+const RECEIPT_TTL_MS = 15 * 60 * 1000;
+const OVERLAY_DURATION_MS = 7500;
+const restoringTabs = new Set();
+
+// Runs in the page's isolated world via chrome.scripting.executeScript.
+// Self-contained by design: it cannot reference background.js scope.
+function showFreezerOverlay(payload) {
+  const data = payload || {};
+  const previous = document.getElementById('tab-freezer-overlay-root');
+  if (typeof window.__tabFreezerOverlayCleanup === 'function') {
+    try { window.__tabFreezerOverlayCleanup(); } catch { /* ignore */ }
+  }
+  if (previous) previous.remove();
+
+  const host = document.createElement('div');
+  host.id = 'tab-freezer-overlay-root';
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const style = document.createElement('style');
+  style.textContent = `
+    :host { all: initial; }
+    .tf-layer {
+      position: fixed; top: 14px; left: 50%; z-index: 2147483647;
+      width: min(460px, calc(100vw - 20px)); pointer-events: none;
+      transform: translateX(-50%);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      animation: tf-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .tf-layer.tf-leaving { animation: tf-out 0.2s ease forwards; }
+    .tf-card {
+      position: relative; display: flex; align-items: flex-start; gap: 11px;
+      padding: 12px 38px 14px 12px; border-radius: 14px; overflow: hidden;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.97), rgba(23, 37, 66, 0.97));
+      color: #f1f5f9; border: 1px solid rgba(138, 180, 248, 0.55);
+      box-shadow: 0 16px 48px rgba(2, 6, 23, 0.45), 0 2px 8px rgba(2, 6, 23, 0.32);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      pointer-events: auto;
+    }
+    .tf-icon {
+      flex: 0 0 auto; width: 38px; height: 38px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      color: #0b1220; background: linear-gradient(135deg, #bfdbfe, #8ab4f8);
+      box-shadow: 0 4px 14px rgba(138, 180, 248, 0.35);
+    }
+    .tf-content { min-width: 0; flex: 1; }
+    .tf-meta { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; min-width: 0; }
+    .tf-pill {
+      flex: 0 0 auto; font-size: 10px; font-weight: 800; letter-spacing: 0.55px;
+      text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+      background: #8ab4f8; color: #0b1220;
+    }
+    .tf-domain {
+      font-size: 11.5px; font-weight: 600; color: #cbd5e1;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .tf-title { font-size: 14.5px; font-weight: 700; line-height: 1.25; letter-spacing: -0.1px; }
+    .tf-sub { margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: #b6c2d4; }
+    .tf-close {
+      position: absolute; top: 8px; right: 8px; width: 24px; height: 24px;
+      border: 0; border-radius: 7px; padding: 0; cursor: pointer;
+      background: rgba(148, 163, 184, 0.14); color: #cbd5e1;
+      font: 600 17px/1 system-ui, sans-serif;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .tf-close:hover { background: rgba(148, 163, 184, 0.28); color: #ffffff; }
+    .tf-close:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+    .tf-progress {
+      position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+      background: linear-gradient(90deg, #8ab4f8, #60a5fa);
+      transform-origin: left;
+      animation: tf-progress var(--tf-duration, 7500ms) linear forwards;
+    }
+    @keyframes tf-in {
+      from { opacity: 0; transform: translate(-50%, -10px) scale(0.985); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    @keyframes tf-out {
+      from { opacity: 1; transform: translate(-50%, 0); }
+      to { opacity: 0; transform: translate(-50%, -8px); }
+    }
+    @keyframes tf-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+    @media (prefers-reduced-motion: reduce) {
+      .tf-layer, .tf-layer.tf-leaving, .tf-progress { animation: none; }
+    }
+  `;
+
+  const layer = document.createElement('div');
+  layer.className = 'tf-layer';
+  layer.setAttribute('role', 'status');
+  layer.setAttribute('aria-live', 'polite');
+
+  const card = document.createElement('div');
+  card.className = 'tf-card';
+  card.innerHTML = `
+    <div class="tf-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.34 7l17.32 10M20.66 7L3.34 17M9 4l3 2 3-2M9 20l3-2 3 2M4 10l3-1 1-3M20 14l-3 1-1 3M20 10l-3-1-1-3M4 14l3 1 1 3"/></svg>
+    </div>
+    <div class="tf-content">
+      <div class="tf-meta"><span class="tf-pill"></span><span class="tf-domain"></span></div>
+      <div class="tf-title"></div>
+      <div class="tf-sub"></div>
+    </div>
+    <button class="tf-close" type="button" aria-label="Dismiss Tab Freezer notification">&#215;</button>
+    <div class="tf-progress" aria-hidden="true"></div>`;
+
+  const pillEl = card.querySelector('.tf-pill');
+  const domainEl = card.querySelector('.tf-domain');
+  const titleEl = card.querySelector('.tf-title');
+  const subEl = card.querySelector('.tf-sub');
+  pillEl.textContent = data.pill || 'TAB FREEZER';
+  domainEl.textContent = data.domain || '';
+  domainEl.hidden = !data.domain;
+  titleEl.textContent = data.title || '';
+  subEl.textContent = data.sub || '';
+  subEl.hidden = !data.sub;
+
+  const duration = Math.max(1200, Number(data.durationMs) || 7500);
+  layer.style.setProperty('--tf-duration', `${duration}ms`);
+  layer.append(card);
+  shadow.append(style, layer);
+  (document.documentElement || document.body).appendChild(host);
+
+  let hideTimer = null;
+  let removeTimer = null;
+  let closed = false;
+
+  const onKeyDown = (event) => {
+    if (event.key === 'Escape') dismiss();
+  };
+  const cleanup = () => {
+    if (hideTimer) clearTimeout(hideTimer);
+    if (removeTimer) clearTimeout(removeTimer);
+    window.removeEventListener('keydown', onKeyDown, true);
+    host.remove();
+    if (window.__tabFreezerOverlayCleanup === cleanup) delete window.__tabFreezerOverlayCleanup;
+  };
+  const dismiss = () => {
+    if (closed) return;
+    closed = true;
+    if (hideTimer) clearTimeout(hideTimer);
+    layer.classList.add('tf-leaving');
+    removeTimer = setTimeout(cleanup, 220);
+  };
+
+  card.querySelector('.tf-close').addEventListener('click', dismiss);
+  window.addEventListener('keydown', onKeyDown, true);
+  hideTimer = setTimeout(dismiss, duration);
+  window.__tabFreezerOverlayCleanup = cleanup;
+  return true;
+}
+
+async function injectOverlay(tabId, payload) {
+  if (tabId == null) return false;
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: showFreezerOverlay,
+      args: [payload],
+    });
+    return results?.[0]?.result === true;
+  } catch {
+    return false;
+  }
+}
+
+async function injectOverlayOnActiveTab(payload, { url = '' } = {}) {
+  try {
+    // Check every window's active tab: in Firefox the toolbar popup does not
+    // count as a tab, and in tests the popup can live in a separate window.
+    const activeTabs = await chrome.tabs.query({ active: true });
+    const webTabs = activeTabs.filter((tab) => tab?.id != null && /^https?:\/\//i.test(tab.url || ''));
+    const domain = url ? normalizeSiteDomain(url) : '';
+    const matches = domain ? webTabs.filter((tab) => normalizeSiteDomain(tab.url) === domain) : webTabs;
+    if (!matches.length) return false;
+    let target = null;
+    try {
+      const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      target = matches.find((tab) => tab.id === focused?.id) || null;
+    } catch {
+      // Fall back to the first active web tab below.
+    }
+    target = target || matches[0];
+    return await injectOverlay(target.id, payload);
+  } catch {
+    return false;
+  }
+}
+
+/* ---------- Suspension receipts (used to announce restored tabs) ---------- */
+
+async function readReceipts() {
+  try {
+    const stored = await chrome.storage.session.get(RECEIPTS_KEY);
+    const map = stored?.[RECEIPTS_KEY];
+    return map && typeof map === 'object' ? map : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeReceipts(map) {
+  const now = Date.now();
+  const kept = Object.entries(map)
+    .filter(([, receipt]) => receipt && now - receipt.at < RECEIPT_TTL_MS)
+    .sort((a, b) => a[1].at - b[1].at)
+    .slice(-80);
+  await chrome.storage.session.set({ [RECEIPTS_KEY]: Object.fromEntries(kept) }).catch(() => {});
+}
+
+async function addSuspensionReceipts(receipts) {
+  if (!receipts?.length) return;
+  const map = await readReceipts();
+  for (const receipt of receipts) {
+    if (receipt.tabId != null) map[receipt.tabId] = receipt;
+    if (receipt.oldTabId != null && receipt.oldTabId !== receipt.tabId) {
+      map[receipt.oldTabId] = { ...receipt, tabId: receipt.oldTabId };
+    }
+  }
+  await writeReceipts(map);
+}
+
+async function findSuspensionReceipt(tabId) {
+  const map = await readReceipts();
+  const receipt = map[tabId];
+  if (!receipt) return null;
+  return Date.now() - receipt.at < RECEIPT_TTL_MS ? receipt : null;
+}
+
+async function removeSuspensionReceipt(receipt) {
+  if (!receipt) return;
+  const map = await readReceipts();
+  let changed = false;
+  for (const [key, item] of Object.entries(map)) {
+    if (!item) continue;
+    if (
+      key === String(receipt.tabId) ||
+      key === String(receipt.oldTabId) ||
+      (receipt.url && item.url === receipt.url)
+    ) {
+      delete map[key];
+      changed = true;
+    }
+  }
+  if (changed) await writeReceipts(map);
+}
+
+async function removeReceiptForTab(tabId) {
+  const map = await readReceipts();
+  if (map[tabId]) {
+    delete map[tabId];
+    await writeReceipts(map);
+  }
+}
+
+function scopePill(scope) {
+  switch (scope) {
+    case 'site': return 'SITE SUSPENDED';
+    case 'group': return 'GROUP SUSPENDED';
+    case 'other-sites': return 'TABS SUSPENDED';
+    case 'all-inactive': return 'TABS SUSPENDED';
+    case 'selected': return 'TABS SUSPENDED';
+    case 'tab': return 'TAB SUSPENDED';
+    case 'auto': return 'AUTO-SUSPENDED';
+    default: return 'TAB FREEZER';
+  }
+}
+
+function restoredOverlayPayload(receipt) {
+  const domain = receipt.domain || normalizeSiteDomain(receipt.url) || 'this website';
+  let sub = 'Reloaded just now';
+  if (receipt.scope === 'site') sub = 'Frozen with this site · reloaded just now';
+  else if (receipt.scope === 'group') sub = `Frozen with group “${receipt.groupTitle || 'Tab group'}” · reloaded just now`;
+  else if (receipt.scope === 'other-sites') sub = 'Frozen with “Suspend other sites” · reloaded just now';
+  else if (receipt.scope === 'all-inactive') sub = 'Frozen by “Suspend all inactive tabs” · reloaded just now';
+  else if (receipt.scope === 'selected') sub = `Frozen with ${receipt.scopeLabel || 'selected tabs'} · reloaded just now`;
+  else if (receipt.scope === 'tab') sub = 'Frozen by “Suspend this tab” · reloaded just now';
+  else if (receipt.scope === 'auto') sub = `Auto-suspended after ${receipt.timeoutMinutes || 30} min idle · reloaded just now`;
+  return {
+    pill: scopePill(receipt.scope),
+    domain,
+    title: 'This website was suspended',
+    sub,
+    durationMs: 8000,
+  };
+}
+
+async function maybeShowRestoredOverlay(tabId) {
+  if (tabId == null || restoringTabs.has(tabId)) return;
+  restoringTabs.add(tabId);
+  try {
+    let tab;
+    try { tab = await chrome.tabs.get(tabId); } catch { return; }
+    if (!tab?.active || !/^https?:\/\//i.test(tab.url || '')) return;
+    const receipt = await findSuspensionReceipt(tabId);
+    if (!receipt) return;
+    const ok = await injectOverlay(tabId, restoredOverlayPayload(receipt));
+    if (ok) await removeSuspensionReceipt(receipt);
+  } finally {
+    restoringTabs.delete(tabId);
+  }
+}
+
+const SKIP_DESCRIPTIONS = {
+  active: 'active tab',
+  pinned: 'pinned tab',
+  audible: 'playing audio',
+  whitelisted: 'Never-suspend site',
+  ignored: 'ignored tab',
+  form: 'unsaved form input',
+  loading: 'still loading',
+  restricted: 'protected page',
+  grouped: 'protected group',
+  unavailable: 'unavailable',
+};
+
+function describeSkips(skipped) {
+  return Object.entries(skipped || {})
+    .filter(([key, count]) => key !== 'notIdle' && count > 0)
+    .map(([key, count]) => `${count} ${SKIP_DESCRIPTIONS[key] || key}`)
+    .join(', ');
+}
+
+async function showJobSummaryOverlay(result, info = {}) {
+  if (!result || result.busy || result.error) return;
+  const kind = info.kind || 'all-inactive';
+  const skippedText = describeSkips(result.skipped);
+  const skippedTotal = Object.entries(result.skipped || {})
+    .filter(([key, count]) => key !== 'notIdle' && count > 0)
+    .reduce((sum, [, count]) => sum + count, 0);
+
+  if (result.suspended > 0) {
+    const n = result.suspended;
+    const noun = `${n} tab${n === 1 ? '' : 's'}`;
+    let payload;
+    if (kind === 'site') {
+      payload = {
+        pill: 'SITE SUSPENDED',
+        domain: info.domain || result.domain || '',
+        title: 'Website suspended',
+        sub: `${noun} frozen${result.switched ? ' (including the tab you were on)' : ''} · click a frozen tab to reload it`,
+      };
+    } else if (kind === 'group') {
+      payload = {
+        pill: 'GROUP SUSPENDED',
+        domain: info.groupTitle || result.groupTitle || 'Tab group',
+        title: 'Group suspended',
+        sub: `${noun} frozen${result.switched ? ' (including the tab you were on)' : ''} · click a frozen tab to reload it`,
+      };
+    } else if (kind === 'other-sites') {
+      const kept = info.keptDomain || result.keptDomain || 'this site';
+      payload = {
+        pill: 'OTHER SITES SUSPENDED',
+        domain: `Kept ${kept}`,
+        title: 'Other sites suspended',
+        sub: `${noun} frozen outside ${kept} · click a frozen tab to reload it`,
+      };
+    } else if (kind === 'selected') {
+      payload = {
+        pill: 'TABS SUSPENDED',
+        domain: `${noun} frozen`,
+        title: 'Selected tabs suspended',
+        sub: `${result.switched ? 'Switched away first · ' : ''}click a frozen tab to reload it`,
+      };
+    } else {
+      payload = {
+        pill: 'TABS SUSPENDED',
+        domain: `${noun} frozen`,
+        title: 'Inactive tabs suspended',
+        sub: 'Active, pinned, audio, Never-suspend & draft tabs stay open',
+      };
+    }
+    await injectOverlayOnActiveTab(payload);
+    return;
+  }
+
+  if (kind !== 'site' && kind !== 'group') return;
+  if (!skippedTotal) return;
+
+  const onlyActive = (result.skipped?.active || 0) === skippedTotal;
+  const domain = kind === 'site'
+    ? (info.domain || result.domain || 'This site')
+    : (info.groupTitle || result.groupTitle || 'Tab group');
+  const payload = {
+    pill: 'NOTHING FROZEN',
+    domain,
+    title: onlyActive ? 'Open another tab first' : 'Nothing was frozen',
+    sub: onlyActive
+      ? (kind === 'group'
+        ? 'The browser cannot freeze the only active tab. Open a tab outside this group, then try again.'
+        : 'The browser cannot freeze the only active tab in this window. Open one more tab, then try again.')
+      : `Skipped: ${skippedText}.`,
+  };
+  await injectOverlayOnActiveTab(payload, kind === 'site' ? { url: info.url } : {});
+}
+
 /* ---------- Alarms and lifecycle ---------- */
 
 async function ensureAlarm() {
@@ -148,12 +549,12 @@ chrome.runtime.onInstalled.addListener(() => {
   void createMenus();
 });
 
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup?.addListener(() => {
   void ensureAlarm();
   void createMenus();
 });
 
-chrome.runtime.onSuspend.addListener(() => {
+chrome.runtime.onSuspend?.addListener(() => {
   void persistState().catch(() => {});
 });
 
@@ -170,6 +571,7 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   scheduleBadgeRefresh();
+  void removeReceiptForTab(tabId);
   void stateReady.then(() => {
     delete state.lastActive[tabId];
     delete state.ignoredTabs[tabId];
@@ -189,6 +591,8 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
     state.lastActive[tabId] = now;
     schedulePersist();
   });
+  // A discarded tab reloads when activated; announce that it had been suspended.
+  setTimeout(() => { void maybeShowRestoredOverlay(tabId); }, 700);
 });
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
@@ -214,6 +618,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       state.lastActive[tabId] = Date.now();
       schedulePersist();
     });
+  }
+  if (changeInfo.status === 'complete') {
+    void maybeShowRestoredOverlay(tabId);
   }
 });
 
@@ -387,6 +794,26 @@ async function mapPool(items, limit, worker) {
   return results;
 }
 
+async function discardTabAndVerify(tabId) {
+  let returned;
+  try {
+    returned = await chrome.tabs.discard(tabId);
+  } catch {
+    return null;
+  }
+  if (returned?.discarded) return returned;
+  // Firefox may resolve tabs.discard() before the returned tab's discarded flag updates,
+  // so verify the live tab state before deciding whether the discard succeeded.
+  const targetId = returned?.id ?? tabId;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const fresh = await chrome.tabs.get(targetId).catch(() => null);
+    if (fresh?.discarded) return fresh;
+    if (returned && returned.discarded === false && attempt >= 1) break;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  return null;
+}
+
 function emptySkipCounts() {
   return {
     active: 0, pinned: 0, audible: 0, whitelisted: 0, ignored: 0,
@@ -413,6 +840,7 @@ async function processCandidates(candidates, settings, options, result, progress
   };
 
   const eligible = [];
+  const receipts = [];
   for (const tab of candidates) {
     const reason = getSkipReason(tab, settings, options);
     if (reason === 'discarded') {
@@ -437,11 +865,23 @@ async function processCandidates(candidates, settings, options, result, progress
       return;
     }
     try {
-      const discarded = await chrome.tabs.discard(tab.id);
-      if (discarded?.discarded) {
+      const discarded = await discardTabAndVerify(tab.id);
+      if (discarded) {
         result.suspended += 1;
         if (discarded.id !== tab.id) delete state.lastActive[tab.id];
         state.lastActive[discarded.id ?? tab.id] = Date.now();
+        receipts.push({
+          tabId: discarded.id ?? tab.id,
+          oldTabId: tab.id,
+          url: tab.url,
+          domain: normalizeSiteDomain(tab.url),
+          title: tab.title || '',
+          scope: options.receiptScope || (options.manual ? 'all-inactive' : 'auto'),
+          scopeLabel: options.receiptLabel || result.label || '',
+          groupTitle: options.receiptGroupTitle || '',
+          timeoutMinutes: effectiveTimeoutMinutes(settings, tab.url),
+          at: Date.now(),
+        });
         result.items.push({ tabId: tab.id, outcome: 'suspended' });
         notify(tab.id, 'suspended');
         return;
@@ -454,8 +894,21 @@ async function processCandidates(candidates, settings, options, result, progress
     notify(tab.id, 'skipped', 'unavailable');
   });
 
+  if (receipts.length) await addSuspensionReceipts(receipts);
   if (result.suspended) schedulePersist(0);
   return result;
+}
+
+function pickReplacementTab(tabs, activeTab, excludedIds) {
+  const others = tabs.filter((tab) =>
+    tab.windowId === activeTab.windowId && !excludedIds.has(tab.id) && !tab.discarded);
+  const score = (tab) => (isSuspendableUrl(tab.url) ? 0 : 2) + (tab.pinned ? 1 : 0);
+  others.sort((a, b) => {
+    const diff = score(a) - score(b);
+    if (diff !== 0) return diff;
+    return Math.abs(a.index - activeTab.index) - Math.abs(b.index - activeTab.index);
+  });
+  return others[0] || null;
 }
 
 async function runTrackedJob(label, resolver, options = {}) {
@@ -468,9 +921,34 @@ async function runTrackedJob(label, resolver, options = {}) {
   try {
     await stateReady;
     const settings = await getSettings();
-    const tabs = await chrome.tabs.query({});
+    let tabs = await chrome.tabs.query({});
     syncActiveState(tabs, Date.now());
-    const targets = await resolver(tabs);
+    let targets = await resolver(tabs);
+    let switched = false;
+
+    // "Suspend this site/group/selection" includes the tab you are viewing:
+    // switch to a non-target tab first so the browser can discard it safely.
+    if (options.includeActive) {
+      const activeTabs = await chrome.tabs.query({ active: true }).catch(() => []);
+      const activeTargets = targets.filter((tab) => activeTabs.some((active) => active.id === tab.id));
+      if (activeTargets.length) {
+        const targetIds = new Set(targets.map((tab) => tab.id));
+        for (const activeTarget of activeTargets) {
+          const replacement = pickReplacementTab(tabs, activeTarget, targetIds);
+          if (replacement) {
+            await chrome.tabs.update(replacement.id, { active: true });
+            switched = true;
+            await new Promise((resolve) => setTimeout(resolve, 80));
+          }
+        }
+        if (switched) {
+          tabs = await chrome.tabs.query({});
+          syncActiveState(tabs, Date.now());
+          targets = await resolver(tabs);
+        }
+      }
+    }
+
     result = await processCandidates(targets, settings, {
       manual: true,
       allowActive: false,
@@ -478,11 +956,15 @@ async function runTrackedJob(label, resolver, options = {}) {
       emitLiveProgress: true,
       ...options,
     }, makeResultShell(label, targets.length));
-    return result;
+    result.switched = switched;
   } finally {
     activeJob = null;
     flashSuspendedBadge(result.suspended || 0);
   }
+  if (!result.error) {
+    await showJobSummaryOverlay(result, options.overlay || {});
+  }
+  return result;
 }
 
 async function suspendEligibleTabs({ manual = false } = {}) {
@@ -496,6 +978,9 @@ async function suspendEligibleTabs({ manual = false } = {}) {
       manual: true,
       allowActive: false,
       respectGroupIgnore: false,
+      receiptScope: 'all-inactive',
+      receiptLabel: 'all inactive tabs',
+      overlay: { kind: 'all-inactive' },
     });
   }
 
@@ -507,7 +992,13 @@ async function suspendEligibleTabs({ manual = false } = {}) {
     .filter((tab) => isEligibleForSuspend(tab, settings, now, false))
     .sort((a, b) => (state.lastActive[a.id] ?? 0) - (state.lastActive[b.id] ?? 0));
   result.checked = candidates.length;
-  await processCandidates(candidates, settings, { manual: false, allowActive: false, respectGroupIgnore: true }, result);
+  await processCandidates(candidates, settings, {
+    manual: false,
+    allowActive: false,
+    respectGroupIgnore: true,
+    receiptScope: 'auto',
+    receiptLabel: 'auto-suspend',
+  }, result);
   return result;
 }
 
@@ -525,6 +1016,8 @@ async function suspendSingleTab(tabId) {
     shell.items.push({ tabId, outcome: 'skipped', reason: 'unavailable' });
     return { ...shell, error: 'That tab is no longer open.' };
   }
+  shell.url = target.url;
+  shell.domain = normalizeSiteDomain(target.url);
   if (target.discarded) {
     shell.alreadySuspended = 1;
     shell.items.push({ tabId, outcome: 'already' });
@@ -547,31 +1040,39 @@ async function suspendSingleTab(tabId) {
 
   let switched = false;
   if (target.active) {
-    const others = allTabs.filter((candidate) => candidate.windowId === target.windowId && candidate.id !== target.id && !candidate.discarded);
-    others.sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? 1 : -1;
-      return Math.abs(a.index - target.index) - Math.abs(b.index - target.index);
-    });
-    if (!others[0]) {
+    const replacement = pickReplacementTab(allTabs, target, new Set([target.id]));
+    if (!replacement) {
       shell.skipped.active = 1;
       shell.primaryReason = 'active';
       shell.items.push({ tabId, outcome: 'skipped', reason: 'active' });
       shell.switched = false;
       return shell;
     }
-    await chrome.tabs.update(others[0].id, { active: true });
+    await chrome.tabs.update(replacement.id, { active: true });
     switched = true;
     await new Promise((resolve) => setTimeout(resolve, 60));
   }
 
   try {
-    const discarded = await chrome.tabs.discard(target.id);
-    if (discarded?.discarded) {
+    const discarded = await discardTabAndVerify(target.id);
+    if (discarded) {
       shell.suspended = 1;
       state.lastActive[target.id] = Date.now();
       schedulePersist(0);
       shell.items.push({ tabId, outcome: 'suspended' });
       shell.switched = switched;
+      await addSuspensionReceipts([{
+        tabId: discarded.id ?? target.id,
+        oldTabId: target.id,
+        url: target.url,
+        domain: normalizeSiteDomain(target.url),
+        title: target.title || '',
+        scope: 'tab',
+        scopeLabel: 'this tab',
+        groupTitle: '',
+        timeoutMinutes: effectiveTimeoutMinutes(settings, target.url),
+        at: Date.now(),
+      }]);
       return shell;
     }
   } catch {
@@ -727,7 +1228,17 @@ async function toggleSitePause(url) {
     ? removeSiteFromWhitelist(settings.whitelist, url)
     : addSiteToWhitelist(settings.whitelist, url);
   await saveSettings({ whitelist });
-  return { whitelisted: !wasWhitelisted };
+  const whitelisted = !wasWhitelisted;
+  const domain = normalizeSiteDomain(url) || hostnameOf(url) || 'this site';
+  await injectOverlayOnActiveTab({
+    pill: whitelisted ? 'SITE PAUSED' : 'SITE RESUMED',
+    domain,
+    title: whitelisted ? 'Site paused' : 'Site protection removed',
+    sub: whitelisted
+      ? `Tabs on ${domain} will not be suspended. Turn off “Never suspend this site” to allow freezing again.`
+      : `Tabs on ${domain} can be suspended again.`,
+  }, { url });
+  return { whitelisted };
 }
 
 async function saveSiteTimer(url, timeoutMinutes) {
@@ -737,7 +1248,15 @@ async function saveSiteTimer(url, timeoutMinutes) {
   const siteRules = upsertSiteRule(settings.siteRules, domain, timeoutMinutes);
   await saveSettings({ siteRules });
   const rule = findSiteRule(siteRules, url);
-  return { domain, timeoutMinutes: rule?.timeoutMinutes || null, siteRuleSet: true };
+  const minutes = rule?.timeoutMinutes || null;
+  const protectedByWhitelist = isWhitelisted(url, settings.whitelist);
+  await injectOverlayOnActiveTab({
+    pill: 'CUSTOM TIMER',
+    domain,
+    title: 'Custom timer on',
+    sub: `Tabs on ${domain} suspend after ${minutes} min idle (default ${settings.timeoutMinutes} min).${protectedByWhitelist ? ' Never-suspend still protects this site.' : ''}`,
+  }, { url });
+  return { domain, timeoutMinutes: minutes, siteRuleSet: true };
 }
 
 async function removeSiteTimer(url) {
@@ -746,6 +1265,12 @@ async function removeSiteTimer(url) {
   const settings = await getSettings();
   const siteRules = removeSiteRule(settings.siteRules, domain);
   await saveSettings({ siteRules });
+  await injectOverlayOnActiveTab({
+    pill: 'DEFAULT TIMER',
+    domain,
+    title: 'Custom timer off',
+    sub: `Tabs on ${domain} use the default ${settings.timeoutMinutes} min timer again.`,
+  }, { url });
   return { domain, removed: true, timeoutMinutes: null };
 }
 
@@ -788,6 +1313,7 @@ async function resetAllSettings() {
   state.ignoredTabs = {};
   state.activeTabByWindow = {};
   await persistState();
+  await chrome.storage.session.remove(RECEIPTS_KEY).catch(() => {});
   return { settings: await resetSettings() };
 }
 
@@ -844,7 +1370,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       const domain = normalizeSiteDomain(url);
       if (domain) {
         void (async () => {
-          const result = await runTrackedJob(domain, (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) === domain));
+          const result = await runTrackedJob(domain, (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) === domain), {
+            includeActive: true,
+            receiptScope: 'site',
+            receiptLabel: domain,
+            overlay: { kind: 'site', domain, url },
+          });
           notifyActionResult(result, domain);
         })();
       }
@@ -897,6 +1428,22 @@ async function runGuardedSingleTab(tabId) {
     flashSuspendedBadge(result?.suspended || 0);
   }
   notifyActionResult(result, result.label || 'this tab');
+  if (result?.suspended > 0) {
+    const domain = result.domain || normalizeSiteDomain(result.url) || 'this tab';
+    await injectOverlayOnActiveTab({
+      pill: 'TAB SUSPENDED',
+      domain,
+      title: 'Tab frozen',
+      sub: `${result.switched ? 'Switched to this tab first · ' : ''}click the frozen tab to reload it`,
+    });
+  } else if (result?.primaryReason === 'active') {
+    await injectOverlayOnActiveTab({
+      pill: 'NOTHING FROZEN',
+      domain: result.domain || 'This tab',
+      title: 'Open another tab first',
+      sub: 'The browser cannot freeze the only active tab in this window.',
+    });
+  }
   return result;
 }
 
@@ -942,7 +1489,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const url = await resolveMessageUrl(message);
         const domain = normalizeSiteDomain(url);
         if (!domain) return { error: 'This page cannot be used as a site.' };
-        const result = await runTrackedJob('other sites', (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) !== domain));
+        const result = await runTrackedJob('other sites', (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) !== domain), {
+          receiptScope: 'other-sites',
+          receiptLabel: 'other sites',
+          overlay: { kind: 'other-sites', keptDomain: domain },
+        });
         notifyActionResult(result, 'other sites');
         return { ...result, keptDomain: domain };
       }
@@ -950,7 +1501,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const url = await resolveMessageUrl(message);
         const domain = normalizeSiteDomain(url);
         if (!domain) return { error: 'This page cannot be used as a site.' };
-        const result = await runTrackedJob(domain, (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) === domain));
+        const result = await runTrackedJob(domain, (tabs) => tabs.filter((item) => normalizeSiteDomain(item.url) === domain), {
+          includeActive: true,
+          receiptScope: 'site',
+          receiptLabel: domain,
+          overlay: { kind: 'site', domain, url },
+        });
         notifyActionResult(result, domain);
         return { ...result, domain };
       }
@@ -965,7 +1521,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const groupInfo = await getGroupSummary(groupId);
         groupTitle = groupInfo?.title || 'group';
         const label = groupTitle !== 'group' ? `group "${groupTitle}"` : 'tab group';
-        const result = await runTrackedJob(label, (tabs) => tabs.filter((item) => item.groupId === groupId));
+        const result = await runTrackedJob(label, (tabs) => tabs.filter((item) => item.groupId === groupId), {
+          includeActive: true,
+          receiptScope: 'group',
+          receiptLabel: label,
+          receiptGroupTitle: groupTitle,
+          overlay: { kind: 'group', groupTitle },
+        });
         notifyActionResult(result, label);
         return { ...result, groupId, groupTitle };
       }
@@ -973,7 +1535,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const ids = Array.isArray(message.tabIds) ? [...new Set(message.tabIds.map(Number).filter(Number.isFinite))] : [];
         if (!ids.length) return { suspended: 0, checked: 0, skipped: emptySkipCounts(), items: [], error: 'No tabs selected.' };
         const idSet = new Set(ids);
-        const result = await runTrackedJob(`${ids.length} selected`, (tabs) => tabs.filter((item) => idSet.has(item.id)));
+        const result = await runTrackedJob(`${ids.length} selected`, (tabs) => tabs.filter((item) => idSet.has(item.id)), {
+          includeActive: true,
+          receiptScope: 'selected',
+          receiptLabel: `${ids.length} selected tab${ids.length === 1 ? '' : 's'}`,
+          overlay: { kind: 'selected' },
+        });
         notifyActionResult(result, 'selected tabs');
         return result;
       }
@@ -989,9 +1556,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return resumeAutoSuspend();
       case 'resetSettings':
         return resetAllSettings();
-      case 'openShortcuts':
-        await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+      case 'openShortcuts': {
+        const manifest = chrome.runtime.getManifest();
+        const isFirefox = Boolean(manifest.browser_specific_settings?.gecko);
+        await chrome.tabs.create({ url: isFirefox ? 'about:addons' : 'chrome://extensions/shortcuts' });
         return { ok: true };
+      }
       default:
         return { error: `Unknown message: ${message?.type}` };
     }

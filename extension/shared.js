@@ -1,5 +1,9 @@
 'use strict';
 
+// Firefox exposes the promise-based `browser` namespace; Chromium exposes `chrome`.
+// This global alias lets every script use `await chrome.*` in both browsers.
+var chrome = globalThis.browser || globalThis.chrome;
+
 /*
  * Shared settings and whitelist helpers for Tab Freezer.
  * Loaded by the service worker (importScripts) and by the popup/options pages.

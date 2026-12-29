@@ -4,19 +4,19 @@
 
 Freeze inactive tabs to reclaim memory and reload them instantly when you return. A minimal, offline-only Manifest V3 browser extension with per-site timers, tab-group controls, and clear one-click suspension — no telemetry, no remote code, no network requests.
 
-[Download v2.7.1](#downloads-v271) · [Changelog](CHANGELOG.md) · [Settings](#settings) · [Permissions](#permissions)
+[Download v2.8.0](#downloads-v280) · [Changelog](CHANGELOG.md) · [Settings](#settings) · [Permissions](#permissions)
 
 ---
 
-## Downloads (v2.7.1)
+## Downloads (v2.8.0)
 
-All current-version packages are also attached to the **[v2.7.1 GitHub Release](https://github.com/faroukserk/tab-freezer/releases/latest)**.
+All current-version packages are also attached to the **[v2.8.0 GitHub Release](https://github.com/faroukserk/tab-freezer/releases/latest)**.
 
 | Browser | Package | Format | How to install |
 |---|---|---|---|
-| **Chrome, Chromium, Brave, Vivaldi, Opera** | [tab-freezer-2.7.1-chromium.crx](downloads/tab-freezer-2.7.1-chromium.crx) · [ZIP](downloads/tab-freezer-2.7.1-chromium.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `chrome://extensions`, then drag the `.crx` onto the page. If your browser blocks third-party CRX files, extract the ZIP and choose **Load unpacked**. |
-| **Microsoft Edge** | [tab-freezer-2.7.1-edge.crx](downloads/tab-freezer-2.7.1-edge.crx) · [ZIP](downloads/tab-freezer-2.7.1-edge.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `edge://extensions`, then drag the `.crx` onto the page, or extract the ZIP and choose **Load unpacked**. |
-| **Firefox 142+** | [tab-freezer-2.7.1-firefox.xpi](downloads/tab-freezer-2.7.1-firefox.xpi) · [ZIP](downloads/tab-freezer-2.7.1-firefox.zip) | XPI (unsigned) / AMO-ready ZIP | Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and select `manifest.json` inside the extracted ZIP. In Firefox Developer Edition/Nightly you can install the `.xpi` with `xpinstall.signatures.required = false`. Permanent installs on standard Firefox require signing by Mozilla (upload the ZIP to AMO). |
+| **Chrome, Chromium, Brave, Vivaldi, Opera** | [tab-freezer-2.8.0-chromium.crx](downloads/tab-freezer-2.8.0-chromium.crx) · [ZIP](downloads/tab-freezer-2.8.0-chromium.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `chrome://extensions`, then drag the `.crx` onto the page. If your browser blocks third-party CRX files, extract the ZIP and choose **Load unpacked**. |
+| **Microsoft Edge** | [tab-freezer-2.8.0-edge.crx](downloads/tab-freezer-2.8.0-edge.crx) · [ZIP](downloads/tab-freezer-2.8.0-edge.zip) | CRX3 (locally signed) / unpacked ZIP | Enable **Developer mode** in `edge://extensions`, then drag the `.crx` onto the page, or extract the ZIP and choose **Load unpacked**. |
+| **Firefox 142+** | [tab-freezer-2.8.0-firefox.xpi](downloads/tab-freezer-2.8.0-firefox.xpi) · [ZIP](downloads/tab-freezer-2.8.0-firefox.zip) | XPI (unsigned) / AMO-ready ZIP | Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and select `manifest.json` inside the extracted ZIP. In Firefox Developer Edition/Nightly you can install the `.xpi` with `xpinstall.signatures.required = false`. Permanent installs on standard Firefox require signing by Mozilla (upload the ZIP to AMO). |
 
 > **About CRX and XPI signing:** The `.crx` files are signed with a local developer key that is deliberately not published, so Chrome/Edge may show an "unverified publisher" warning. Unpacked loading from the ZIP is the most reliable local method. The Firefox `.xpi` is unsigned for the same reason. Every package contains the same source and makes **zero network requests** — the Ko-Fi link opens only when you click it.
 
@@ -26,13 +26,15 @@ All current-version packages are also attached to the **[v2.7.1 GitHub Release](
 2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` folder. Click **Reload** on the extension card after updating.
 
-Manifest V3 · version `2.7.1` · Firefox package ID `tab-freezer@faroukserkini` · `data_collection_permissions: none`.
+Manifest V3 · version `2.8.0` · Firefox package ID `tab-freezer@faroukserkini` · `data_collection_permissions: none`.
 
 ---
 
 ## Highlights
 
+- **Visible confirmation on the page:** a shadow-DOM overlay layer announces **SITE SUSPENDED**, **GROUP SUSPENDED**, or **SITE PAUSED** on the active page, and shows **“This website was suspended”** when you reopen a frozen tab.
 - **One-time actions, clearly separated from settings:** the popup's **Suspend now** section suspends immediately without changing any timers; **Rules for this site** uses on/off switches for persistent settings.
+- **Site and group suspend include the current tab:** **Suspend this site** and **Suspend this group** switch to a tab outside the target first, then freeze every tab in scope.
 - **Flexible targeting:** suspend all inactive tabs, just this tab, this site, this tab group, all other sites, or any hand-picked set of tabs.
 - **Per-site idle timers:** give individual base domains their own timeout (1–1440 min) from the popup or Settings, including subdomains.
 - **Never-suspend protection:** keep important sites running permanently; protection always overrides per-site timers.
@@ -49,7 +51,7 @@ Manifest V3 · version `2.7.1` · Firefox package ID `tab-freezer@faroukserkini`
 - **Unsaved form detection:** immediately before discarding a candidate, the service worker injects a small on-demand check via `chrome.scripting.executeScript`. It flags user-edited values — named text-like inputs/textareas whose value differs from their initial/default value, form `<select>` elements whose selection differs from the default, and non-empty contenteditable elements. Pre-filled page defaults do not block suspension. Standalone unnamed app controls, checkboxes/radios, hidden/disabled/read-only/invisible fields are ignored. It returns only a boolean; field values never leave the page. Pages that cannot be scripted are treated as protected.
 - **Restoring** is handled natively by the browser when a discarded tab is selected. Scroll position is not stored by the extension.
 
-## Popup (2.7.1 layout)
+## Popup (2.8.0 layout)
 
 The 360 px popup separates **one-time actions** (buttons that suspend tabs immediately and change no settings) from **persistent rules** (switches that change settings and show their current state). Buttons use a bold action title plus a scope subtitle.
 
@@ -59,8 +61,8 @@ The 360 px popup separates **one-time actions** (buttons that suspend tabs immed
 - **Suspend now** (*Free memory immediately*):
   - **Suspend all inactive tabs** — `All windows · shortcut Alt+S`.
   - **Suspend this tab** — `Switches to another tab first`.
-  - **Suspend this site** — `<domain> · N open` (inactive tabs on the current base domain and subdomains).
-  - **Suspend this group** — `<group title> · N tabs` (only shown when the current tab is in a tab group).
+  - **Suspend this site** — `<domain> · N open` (every tab on the current base domain and subdomains, including the tab you are viewing — it switches to another tab first).
+  - **Suspend this group** — `<group title> · N tabs` (only shown when the current tab is in a tab group; freezes every tab in the group, switching away first if needed).
   - **Suspend other sites** — `Keeps only <domain>`.
   - A one-line note lists what stays protected: pinned, playing audio, Never-suspend, and unsaved-form tabs.
 - **Rules for this site** (shown on http/https sites, with the domain in a badge):
@@ -69,6 +71,16 @@ The 360 px popup separates **one-time actions** (buttons that suspend tabs immed
   - A plain-English summary shows the active rule and warns when **Never-suspend** overrides a custom timer.
 - **Choose specific tabs** (collapsible): lazy-built panel with a site/title/group filter, clickable group chips, live per-row badges (`Suspended`, `Active`, `Pinned`, `Suspending…`, `Form input`, `Never-suspend`), **Select shown**, **Clear**, and **Suspend selected (N)**.
 - **Footer:** **All settings**, [Ko-Fi](https://ko-fi.com/faroukserkini), and `By Farouk Serkini`.
+
+### On-page overlay layer
+
+Every action that changes a website's state shows a compact dark-glass layer at the top of the active page (isolated in a Shadow DOM, auto-hides after ~7.5 seconds, closes with its `×` button or `Esc`, never blocks clicks outside the card):
+
+- **Immediate summaries:** `SITE SUSPENDED · youtube.com · Website suspended · 2 tabs frozen`, `GROUP SUSPENDED · Research · Group suspended`, `SITE PAUSED · Site paused`, `CUSTOM TIMER`, `DEFAULT TIMER`, or `TABS SUSPENDED`.
+- **Restored-tab notice:** when you reopen a frozen tab, the reloaded page shows `SITE SUSPENDED` / `GROUP SUSPENDED` / `AUTO-SUSPENDED` with **“This website was suspended”** and why (for example `Frozen with group “Research” · reloaded just now`).
+- **Helpful failures:** if a site/group has only the active tab open and no other tab to switch to, the overlay explains **“Open another tab first”** instead of silently doing nothing; protected tabs produce a `Nothing was frozen — Skipped: …` summary.
+
+The overlay is injected on demand with `chrome.scripting.executeScript` (no persistent content script, no network requests, and no page data leaves the browser).
 
 Manual suspends check and discard candidates concurrently (bounded pool) rather than one tab at a time. Site and group buttons stay clickable when possible even if every matching tab is protected, so clicking tells you *why* nothing was suspended.
 
@@ -141,6 +153,13 @@ node scripts/build-packages.js
 ```
 
 This writes unpacked folders, `.zip` archives, locally signed `.crx` files, the Firefox `.xpi`, and current-version copies under `downloads/`. The CRX signing key stays in `.workbuddy-ai/keys/tab-freezer.pem` and is never committed. Firefox packages target Firefox 142+ with `background.scripts` and `data_collection_permissions: none`; the Firefox ZIP passes Mozilla `web-ext lint` with 0 errors, 0 warnings, and 0 notices.
+
+## Troubleshooting
+
+- **A site didn't suspend / the popup said 0 tabs suspended:** check the feedback banner and the on-page overlay. Common reasons are `active` (the only tab on that site was the current tab in an older version — 2.8.0 now switches away and freezes it when another tab exists), `playing audio` (the tab is producing sound), `Never-suspend` (turn off **Never suspend this site**), `pinned`, or `unsaved form input`.
+- **Nothing happens at all:** make sure the extension is enabled on the browser's extensions page and reload it after updating. If you installed the `.crx`, confirm the browser did not disable it for being outside the web store; the unpacked ZIP is the most reliable local install.
+- **Firefox:** 2.8.0 uses Firefox's `browser.*` namespace automatically, so the popup and background work in Firefox 142+ without any extra setup. Load the XPI temporarily via `about:debugging` or sign it through AMO for a permanent install.
+- **After updating from an older version:** open the extensions page and click **Reload** on Tab Freezer. Your saved settings are kept.
 
 ## Credits
 

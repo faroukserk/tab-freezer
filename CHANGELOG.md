@@ -1,4 +1,4 @@
-# CHANGELOG — Tab Suspender 2.0.14.0 baseline → Tab Freezer 2.7.1
+# CHANGELOG — Tab Suspender 2.0.14.0 baseline → Tab Freezer 2.8.0
 
 This file records every user-facing removal, every changed default, and every permission change made by the lean rebuild so any decision can be reversed from git history.
 
@@ -8,6 +8,25 @@ This file records every user-facing removal, every changed default, and every pe
 - **Phase 5:** commit `d31914a` (`phase 5: verify optimized extension and document results`) tightens unsaved-form detection so standalone app controls do not block suspension.
 - **Layout:** the loadable extension now lives in `extension/`; documentation remains at the repository root. Load unpacked from `.../tab suspender/extension`.
 - **Reversal:** `git revert <commit>` restores the prior state; the original unpacked source is also recoverable from the CRX at the repository root.
+
+---
+
+## Version 2.8.0 — on-page overlay layer, active-tab site/group suspend, and live Firefox fixes
+
+| Area | 2.7.1 | 2.8.0 | Reason |
+|---|---|---|---|
+| Firefox API namespace | Used `chrome.*` directly in background, popup, options, and shared helpers | Added `var chrome = globalThis.browser \|\| globalThis.chrome;` alias in `shared.js`, `background.js`, `popup.js`, and `options.js`; guarded optional `runtime.onStartup` / `runtime.onSuspend`; `openShortcuts` opens `about:addons` in Firefox | **Root cause of “doesn’t suspend or pause any website” on Firefox:** real Firefox 162 has no `chrome` namespace in extension pages, so background and popup threw `ReferenceError: chrome is not defined` immediately. Chromium behavior is unchanged. |
+| Firefox discard verification | Trusted `returned.discarded === true` from `tabs.discard()` | New `discardTabAndVerify()` re-checks the live tab when the returned tab lacks the flag; a discard that Firefox actually performed is now counted as suspended instead of `unavailable` | Firefox can resolve `tabs.discard()` before the returned Tab reports `discarded: true`. |
+| Suspend this site / group / selected | Skipped the active tab; a site with only its current tab open suspended **0 tabs** (`skipped: 1 active`) | Now includes the active tab by first switching to a non-target tab (prefers normal web pages, non-pinned, nearest); applies to popup, context menu, and picker selection. If no replacement tab exists, the result explains why | Matches what users expect from “Suspend this site/group”; fixes the single-tab case that looked like the extension was doing nothing. |
+| On-page overlay layer | None (only popup banner + toolbar badge) | Shadow-DOM overlay injected on demand via `chrome.scripting.executeScript`: immediate `SITE SUSPENDED` / `GROUP SUSPENDED` / `TABS SUSPENDED` summaries, `SITE PAUSED` / `CUSTOM TIMER` / `DEFAULT TIMER` confirmations, restored-tab `This website was suspended` notice (with scope/group name/timeout), and `NOTHING FROZEN` explainer for only-active-tab or fully protected cases. Auto-hides (~7.5 s), close button, `Esc`, reduced-motion support, no pointer blocking outside the card | Gives unmistakable visual proof on top of the page that a website or group was suspended/paused; no persistent content script or network requests. |
+| Suspension receipts | None | `chrome.storage.session` receipts keyed by old and post-discard tab IDs, pruned after 15 min and capped at 80; used to show the restored-tab overlay exactly once | Restored tabs reload natively, so the overlay needs to remember why the tab was frozen. |
+| Popup wording | “inactive tabs” for site suspend | Site/group buttons and tooltips now state that the current tab is included (switches away first); banner adds “switched to another tab first”; active-only failures suggest opening another tab | Clear expectations and feedback. |
+| Version | 2.7.1 | **2.8.0** | Feature + cross-browser bugfix release; no new permissions and still zero network requests. |
+
+Verification (all headless/background-only):
+- **Real Firefox 162 live test** (`firefox-live-test.js`, 8/8): unsigned temporary add-on install, real `moz-extension://` popup loads status/controls, **Suspend this site** freezes active + inactive site tabs and switches away first, overlay `SITE SUSPENDED / Website suspended` appears on the replacement page, reopened tab shows `This website was suspended`, and Never-suspend toggle shows `SITE PAUSED`. Tested via extracted Firefox 162 + geckodriver in the workspace (no installation).
+- **Edge 159 suites:** popup clarity 22/22, usability 22/22, rebrand 6/6, site rules, site suspend, other-sites, protection, YouTube fix 8/8, overlay suite **12/12**, real YouTube overlay **4/4**.
+- Built 2.8.0 CRX/XPI/ZIP verified (Chromium/Edge zips in headless Edge, Firefox `web-ext lint` 0/0/0 + VM smoke).
 
 ---
 

@@ -1,5 +1,8 @@
 'use strict';
 
+// Cross-browser API alias (Firefox `browser.*` vs Chromium `chrome.*`).
+var chrome = globalThis.browser || globalThis.chrome;
+
 const fields = {
   enabled: document.getElementById('enabled'),
   timeoutMinutes: document.getElementById('timeout-minutes'),

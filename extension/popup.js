@@ -1,5 +1,8 @@
 'use strict';
 
+// Cross-browser API alias (Firefox `browser.*` vs Chromium `chrome.*`).
+var chrome = globalThis.browser || globalThis.chrome;
+
 const statusEl = document.getElementById('status');
 const detailEl = document.getElementById('detail');
 const dotEl = document.getElementById('status-dot');
@@ -91,7 +94,7 @@ function setFeedback(cls, text) {
   feedbackEl.textContent = text;
 }
 
-function formatResultFeedback(result, targetLabel, { isSingleTab = false } = {}) {
+function formatResultFeedback(result, targetLabel, { allowSwitch = false } = {}) {
   if (!result) return { cls: 'warn', text: 'No response from the extension background.' };
   if (result.busy) return { cls: 'warn', text: result.error || 'Another suspend action is still running.' };
   if (result.error && !result.items?.length) return { cls: 'warn', text: result.error };
@@ -106,14 +109,14 @@ function formatResultFeedback(result, targetLabel, { isSingleTab = false } = {})
       return { cls: 'ok', text: `Already suspended — ${n} tab${n === 1 ? ' is' : 's are'} already sleeping.` };
     }
     if (skippedTotal === 0) return { cls: 'warn', text: `0 tabs suspended for ${targetLabel} — no matching tabs.` };
-    const hint = (result.skipped?.whitelisted || 0) > 0
-      ? ' Turn off “Never suspend this site” above to allow suspension.'
-      : '';
+    let hint = '';
+    if ((result.skipped?.whitelisted || 0) > 0) hint = ' Turn off “Never suspend this site” above to allow suspension.';
+    else if (allowSwitch && (result.skipped?.active || 0) > 0) hint = ' Open another tab first — the browser cannot freeze the only active tab.';
     return { cls: 'warn', text: `0 tabs suspended (${targetLabel}) · skipped: ${skippedText}.${hint}` };
   }
 
   const parts = [`Suspended ${result.suspended} tab${result.suspended === 1 ? '' : 's'} (${targetLabel})`];
-  if (isSingleTab && result.switched) parts.push('switched to another tab first');
+  if (result.switched) parts.push('switched to another tab first');
   if (skippedText) parts.push(`skipped ${skippedText}`);
   if (result.alreadySuspended > 0) parts.push(`${result.alreadySuspended} already suspended`);
   return { cls: 'ok', text: `${parts.join(' · ')}.` };
@@ -254,7 +257,7 @@ function render(status) {
     hasSite ? `${domain} · ${status.currentSiteTabCount} open` : 'Not a website',
   );
   siteSuspendButton.title = hasSite
-    ? `Suspend inactive tabs on ${domain} (and subdomains) right now. One-time action — does not change timers.`
+    ? `Suspend every tab on ${domain} (and subdomains) right now, including the tab you are viewing — Tab Freezer switches to another tab first. One-time action; does not change timers.`
     : 'Current page is not a website.';
 
   const hasGroup = status.currentGroupId != null;
@@ -267,7 +270,7 @@ function render(status) {
     `${groupTitle} · ${status.currentGroupTabCount} tabs`,
   );
   groupSuspendButton.title = hasGroup
-    ? `Group “${groupTitle}” — suspend its inactive tabs right now without changing any settings.`
+    ? `Group “${groupTitle}” — suspend every tab in this group right now, including the tab you are viewing (switches to another tab first). Does not change any settings.`
     : 'Current tab is not in a tab group.';
 
   otherSitesButton.hidden = !hasSite;
@@ -397,6 +400,7 @@ function buildPanel() {
       label,
       ids,
       { type: 'suspendSelected', tabIds: ids },
+      { allowSwitch: true },
     );
   });
 
@@ -625,7 +629,7 @@ tabSuspendButton.addEventListener('click', () => {
     'this tab',
     [tabId],
     { type: 'suspendTab', tabId },
-    { isSingleTab: true },
+    { allowSwitch: true },
   );
 });
 
@@ -640,6 +644,7 @@ siteSuspendButton.addEventListener('click', () => {
     domain,
     ids,
     { type: 'suspendSite', url },
+    { allowSwitch: true },
   );
 });
 
@@ -655,6 +660,7 @@ groupSuspendButton.addEventListener('click', () => {
     label,
     ids,
     { type: 'suspendGroup', groupId },
+    { allowSwitch: true },
   );
 });
 
